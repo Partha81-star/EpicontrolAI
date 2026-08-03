@@ -1,0 +1,25 @@
+{
+  "name": "epicontrol-ai",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint"
+  },
+  "dependencies": {
+    "next": "14.2.5",
+    "react": "^18",
+    "react-dom": "^18",
+    "chart.js": "^4.4.3",
+    "react-chartjs-2": "^5.2.0",
+    "chartjs-plugin-annotation": "^3.0.1",
+    "groq-sdk": "^0.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@types/react": "^18",
+    "@types/react-dom": "^18"
+  }
+}

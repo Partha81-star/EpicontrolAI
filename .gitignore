@@ -29,3 +29,14 @@ Thumbs.db
 
 # Trained model artifacts
 *.pkl
+*.pth
+
+# Environment / API keys - NEVER commit these
+.env
+.env.local
+.env.production
+.env.development
+
+# Node.js
+node_modules/
+.next/
