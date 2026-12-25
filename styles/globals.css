@@ -590,14 +590,15 @@ input[type="range"].r-i { --track-fill: var(--i); }
   position: absolute; left: 0; top: 0; transform: translate(-50%, -100%);
   font-size: 11px; font-weight: 600; white-space: nowrap; color: var(--ink-2);
   padding: 2px 7px; border-radius: 999px; background: rgba(6, 18, 26, 0.72); border: 1px solid var(--line);
-  will-change: transform;
+  will-change: transform; pointer-events: auto; cursor: pointer;
+  transition: opacity 0.2s var(--ease);
 }
+.city-label:hover { color: var(--ink); border-color: var(--ink-2); }
 .city-label.hot { color: var(--ink); border-color: rgba(255, 79, 110, 0.55); }
 .city-label.seed { color: var(--field); background: var(--i); border-color: var(--i); }
-.spread-overlay {
-  position: absolute; left: 24px; bottom: 24px; right: 24px; display: flex; gap: 14px; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; pointer-events: none;
-}
-.spread-overlay > * { pointer-events: auto; }
+.spread-overlay { position: absolute; inset: 20px 24px 24px; pointer-events: none; }
+.spread-overlay .spread-day { position: absolute; right: 0; top: 0; text-align: right; }
+.spread-overlay .map-legend { position: absolute; right: 0; bottom: 0; }
 .spread-day { font-size: clamp(2.4rem, 5vw, 4.4rem); font-weight: 760; line-height: 0.9; font-stretch: 125%; font-variation-settings: "wdth" 125; letter-spacing: -0.03em; }
 .spread-day small { display: block; font-size: var(--fs-sm); font-weight: 500; color: var(--ink-2); letter-spacing: 0; font-stretch: 100%; font-variation-settings: "wdth" 100; margin-bottom: 6px; }
 .map-legend { display: flex; align-items: center; gap: 10px; font-size: var(--fs-xs); color: var(--ink-2); background: rgba(6, 18, 26, 0.7); border: 1px solid var(--line); padding: 8px 12px; border-radius: var(--r-md); }
@@ -607,6 +608,7 @@ input[type="range"].r-i { --track-fill: var(--i); }
   border-left: 1px solid var(--line); background: rgba(8, 22, 30, 0.86); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   overflow-y: auto; padding: 22px 20px 40px; display: flex; flex-direction: column; gap: 22px;
 }
+.spread-panel > *, .lab-controls > * { flex-shrink: 0; }
 .spread-panel h1 { font-stretch: 118%; font-variation-settings: "wdth" 118; font-weight: 720; font-size: 1.7rem; line-height: 1.05; letter-spacing: -0.025em; }
 .city-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
 .city-table th { text-align: left; font-weight: 500; font-size: var(--fs-xs); color: var(--ink-3); padding: 0 6px 8px; border-bottom: 1px solid var(--line-2); }
