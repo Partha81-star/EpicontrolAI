@@ -1,0 +1,18 @@
+# The Vercel deployment is the Next.js app. The Streamlit app and the
+# reference Python API stay in the repo but are not uploaded.
+*.py
+__pycache__/
+services/
+rl/
+config/
+data/
+env/
+export/
+simulation/
+symptom_prediction/
+visualization/
+.streamlit/
+requirements.txt
+runtime.txt
+Procfile
+setup.sh
