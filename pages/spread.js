@@ -6,12 +6,13 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import SiteNav from '../components/SiteNav';
 import Range from '../components/Range';
 import { Play, Pause, Replay } from '../components/Icons';
+import { LazyFallback } from '../components/LazyFallback';
 import { PATHOGENS, getPathogen } from '../lib/epi';
 import { CITIES } from '../lib/places';
 import { simulateSpread } from '../lib/spread';
 import { fmtCount, fmtPct } from '../lib/format';
 
-const SpreadMap3D = dynamic(() => import('../components/three/SpreadMap3D'), { ssr: false });
+const SpreadMap3D = dynamic(() => import('../components/three/SpreadMap3D'), { ssr: false, loading: LazyFallback });
 
 const DAYS_PER_SECOND = 8;
 const MEASURES = [

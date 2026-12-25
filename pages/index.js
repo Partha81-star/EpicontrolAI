@@ -6,11 +6,12 @@ import SiteNav, { REPO_URL } from '../components/SiteNav';
 import MiniCurve from '../components/MiniCurve';
 import PathogenMap from '../components/PathogenMap';
 import { Check } from '../components/Icons';
+import { LazyFallback, LazyQuiet } from '../components/LazyFallback';
 import { PATHOGENS, simulate } from '../lib/epi';
 import { fmtCount, fmtPct, fmtShare } from '../lib/format';
 
-const VirionHero = dynamic(() => import('../components/three/VirionHero'), { ssr: false });
-const PetriDish = dynamic(() => import('../components/PetriDish'), { ssr: false });
+const VirionHero = dynamic(() => import('../components/three/VirionHero'), { ssr: false, loading: LazyQuiet });
+const PetriDish = dynamic(() => import('../components/PetriDish'), { ssr: false, loading: LazyFallback });
 
 const DIAL_POP = 10_000;
 const DIAL_DAYS = 120;

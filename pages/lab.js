@@ -8,13 +8,14 @@ import AiPanel from '../components/lab/AiPanel';
 import EpiBot from '../components/EpiBot';
 import Range from '../components/Range';
 import { Play, Pause, Replay, LinkIcon, Printer, Download, Sliders } from '../components/Icons';
+import { LazyFallback, LazyQuiet } from '../components/LazyFallback';
 import {
   INTERVENTIONS, getPathogen, simulate, comparePolicies, paretoSweep, costOfDelay, policyLabel, quickRun,
 } from '../lib/epi';
 import { getPlace } from '../lib/places';
 import { fmtCount, fmtMoney, fmtPct, fmtPopulation, fmtShare } from '../lib/format';
 
-const chart = name => dynamic(() => import('../components/charts/LabCharts').then(m => m[name]), { ssr: false });
+const chart = name => dynamic(() => import('../components/charts/LabCharts').then(m => m[name]), { ssr: false, loading: LazyFallback });
 const CompartmentChart = chart('CompartmentChart');
 const InfectionChart = chart('InfectionChart');
 const IcuChart = chart('IcuChart');
@@ -22,7 +23,7 @@ const RtChart = chart('RtChart');
 const CompareChart = chart('CompareChart');
 const ParetoChart = chart('ParetoChart');
 const DelayChart = chart('DelayChart');
-const FieldBackground = dynamic(() => import('../components/three/FieldBackground'), { ssr: false });
+const FieldBackground = dynamic(() => import('../components/three/FieldBackground'), { ssr: false, loading: LazyQuiet });
 
 // ==================== STATE <-> URL ====================
 const DEFAULTS = {
