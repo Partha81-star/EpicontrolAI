@@ -318,6 +318,7 @@ main > .section:first-child::before { display: none; } /* the hero's edge alread
 .dish-wrap { position: relative; aspect-ratio: 1 / 1; max-width: 620px; margin: 0 auto; }
 .dish-canvas { width: 100%; height: 100%; }
 .dish-chart { height: 74px; margin-top: 16px; }
+.dish-foot { max-width: 620px; margin: 0 auto; }
 .legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: var(--fs-sm); color: var(--ink-2); }
 .legend > span { display: inline-flex; align-items: center; gap: 7px; }
 .legend b { color: var(--ink); font-weight: 600; }

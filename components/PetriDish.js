@@ -208,6 +208,9 @@ export default function PetriDish({ measures, resetKey, onStats }) {
     function drawChart() {
       const W = chart.width, H = chart.height;
       cctx.clearRect(0, 0, W, H);
+      // Faint track for the part of the timeline still to come.
+      cctx.fillStyle = 'rgba(148, 200, 212, 0.07)';
+      cctx.fillRect(0, 0, W, H);
       if (!history.length) return;
       const n = Math.max(history.length, 120);
       const bw = W / n;
@@ -269,10 +272,12 @@ export default function PetriDish({ measures, resetKey, onStats }) {
           </div>
         )}
       </div>
-      <canvas ref={chartRef} className="dish-chart" style={{ width: '100%' }} aria-hidden="true" />
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8 }}>
-        <span className="xsmall dim">Share of people in each state over time</span>
-        {!over && <button className="xsmall muted" onClick={togglePause} style={{ textDecoration: 'underline' }}>{paused ? 'Resume' : 'Pause'}</button>}
+      <div className="dish-foot">
+        <canvas ref={chartRef} className="dish-chart" style={{ width: '100%' }} aria-hidden="true" />
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8 }}>
+          <span className="xsmall dim">Share of people in each state over time</span>
+          {!over && <button className="xsmall muted" onClick={togglePause} style={{ textDecoration: 'underline' }}>{paused ? 'Resume' : 'Pause'}</button>}
+        </div>
       </div>
     </div>
   );
