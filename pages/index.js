@@ -7,7 +7,7 @@ import MiniCurve from '../components/MiniCurve';
 import PathogenMap from '../components/PathogenMap';
 import { Check } from '../components/Icons';
 import { PATHOGENS, simulate } from '../lib/epi';
-import { fmtCount, fmtPct } from '../lib/format';
+import { fmtCount, fmtPct, fmtShare } from '../lib/format';
 
 const VirionHero = dynamic(() => import('../components/three/VirionHero'), { ssr: false });
 const PetriDish = dynamic(() => import('../components/PetriDish'), { ssr: false });
@@ -65,7 +65,7 @@ function dialSentence(r0, run) {
   }
   return (
     <>
-      At R₀ {r0.toFixed(1)}, <strong>{fmtPct(s.attackRate, 0)}</strong> of a town of 10,000 is infected within {DIAL_DAYS} days if nobody acts.
+      At R₀ {r0.toFixed(1)}, <strong>{fmtShare(s.attackRate)}</strong> of a town of 10,000 is infected within {DIAL_DAYS} days if nobody acts.
       {' '}Cases peak on <strong>day {s.peakDay}</strong> and <strong>{fmtCount(s.deaths)}</strong> people die.
     </>
   );

@@ -12,7 +12,7 @@ import {
   INTERVENTIONS, getPathogen, simulate, comparePolicies, paretoSweep, costOfDelay, policyLabel, quickRun,
 } from '../lib/epi';
 import { getPlace } from '../lib/places';
-import { fmtCount, fmtMoney, fmtPct, fmtPopulation } from '../lib/format';
+import { fmtCount, fmtMoney, fmtPct, fmtPopulation, fmtShare } from '../lib/format';
 
 const chart = name => dynamic(() => import('../components/charts/LabCharts').then(m => m[name]), { ssr: false });
 const CompartmentChart = chart('CompartmentChart');
@@ -337,7 +337,7 @@ export default function Lab() {
                 </div>
                 <div className="kpi">
                   <div className="kpi-label">Ever infected</div>
-                  <div className="kpi-value num">{fmtPct(ser.cumInf[shownDay] / N, 0)}</div>
+                  <div className="kpi-value num">{fmtShare(ser.cumInf[shownDay] / N)}</div>
                   <div className="kpi-sub">{fmtCount(ser.cumInf[shownDay])} people</div>
                 </div>
                 <div className="kpi">
