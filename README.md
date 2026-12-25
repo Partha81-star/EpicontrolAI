@@ -1,34 +1,142 @@
 # EpiControl AI
 
-An epidemic simulation and control platform that combines SEIR epidemiological modeling with reinforcement learning for policy optimization. Built for the PRAKALP 2026 Hackathon.
+Simulate how a virus moves through an Indian city, test masks, school closures, isolation and vaccines against it, and let an AI planner find the response that saves the most lives for the money.
 
-**Live Dashboard:** [https://apicontrolai.streamlit.app](https://apicontrolai.streamlit.app/)
+Built by Team Neural Mavericks for the PRAKALP 2026 hackathon.
 
-**Repository:** [github.com/yugrajmangate-dev/api_control_ai](https://github.com/yugrajmangate-dev/api_control_ai)
-
----
-
-## What It Does
-
-EpiControl AI simulates disease outbreaks using an agent-based SEIR (Susceptible-Exposed-Infected-Recovered) model. Users can configure pathogen parameters, apply intervention policies, and watch how an epidemic unfolds across a population — then let a trained Q-Learning agent find the optimal policy automatically.
-
-Core capabilities:
-- Simulate outbreaks with WHO-verified pathogen parameters (COVID-19, SARS, Measles, Influenza, Ebola)
-- Apply interventions: mask mandates, school closures, vaccination drives
-- Compare 5 policy strategies side-by-side with quantified outcomes
-- Track virus mutations that dynamically alter transmission and mortality
-- Predict symptom profiles for emerging viruses based on historical pandemic data
-- Visualize infection spread through SEIR curves, heatmaps, and spatial scatter plots
+- **Live web app:** _added after deployment_
+- **Streamlit dashboard (original):** [apicontrolai.streamlit.app](https://apicontrolai.streamlit.app/)
 
 ---
 
-## Quick Start
+## What you can do
 
-### Run Locally
+**The Lab** (`/lab`)
+- Pick one of eight pathogens (COVID-19, H1N1, SARS-like, Mpox, MERS, Ebola, Nipah, Measles) or design your own by R₀, incubation, infectious period, fatality and hospitalisation rate.
+- Simulate a town of 10,000, a district of 5 lakh, any of 20 Indian cities at real metro population, or a custom size, with a chosen number of ICU beds per 1,000 people.
+- Switch measures on yourself and pick the day they start, or hand control to the **AI planner**.
+- Results update instantly as you move a slider. Replay the outbreak day by day; every chart and number follows the playhead.
+- **Compare policies:** six strategies side by side, plus all 16 combinations of measures on a deaths-versus-cost chart with the efficient frontier.
+- **Cost of delay:** the same policy started on day 0, 7, 14, 21, 28 and 42, and the lives each week of waiting costs.
+- Share any scenario as a link, download the day-by-day data as CSV, or print a report.
+- **EpiBot** answers questions about your current run. It uses a Groq-hosted LLM when a key is configured and a built-in guide otherwise.
+
+**The outbreak map** (`/spread`)
+- Seed an outbreak in any of 20 Indian cities and watch it travel along the busiest routes in 3D.
+- See the day it reaches each city, and how many days a travel restriction buys.
+
+**The landing page** (`/`)
+- A 3D virion whose shape follows an R₀ dial, with a live epidemic curve.
+- A petri dish of 420 people where you can switch measures on while the outbreak runs.
+
+---
+
+## How the model works
+
+**Compartments.** A deterministic S → E → I → R/D model with a vaccinated compartment V, integrated in four sub-steps per day (`lib/epi.js`). Transmission rate β = R₀ / infectious period.
+
+**Interventions.** Masks cut transmission by 40%, school closure by 28%, test-and-isolate by 30% (they multiply together). A vaccination drive immunises 1.2% of susceptible people per day. Each measure has a daily cost per person: ₹2, ₹45, ₹12 and ₹8 respectively.
+
+**Hospitals.** A share of active cases needs an ICU bed (one third of the pathogen's hospitalisation rate). When demand passes capacity, patients without a bed die at twice the normal fatality rate, so overflow shows up directly in the death count.
+
+**AI planner.** Model-predictive control. Every 7 days it simulates all 16 combinations of the four measures 42 days ahead from the current state and keeps the one with the lowest total cost: hospital care + lost earnings + measure costs + a switching penalty + deaths × a value per life that the user sets. Each decision is shown with its projected deaths and cost, and the projection for doing nothing.
+
+**Forecast.** The scenario continues for 14 days under the current policy, with a band for transmission 15% lower or higher.
+
+**Economics.** Ward care ₹4,000/day for 7 days, ICU ₹15,000/day for 10 days, 10 working days lost per infection at ₹350/day, plus measure costs.
+
+**Outbreak map.** One SEIR model per city (`lib/spread.js`), coupled by a gravity travel network (weight ∝ population^0.8 / distance^1.6). Local spread starts only once at least one whole infected person has arrived, which stands in for the first imported case.
+
+The model is for education and planning exercises, not clinical decisions.
+
+---
+
+## Run the web app locally
+
+Requires Node.js 18 or later.
 
 ```bash
-git clone https://github.com/yugrajmangate-dev/api_control_ai.git
-cd api_control_ai
+git clone https://github.com/Partha81-star/EpicontrolAI.git
+cd EpicontrolAI
+npm install
+npm run dev
+```
+
+Open http://localhost:3000.
+
+EpiBot works without any key. To use a language model, create `.env.local`:
+
+```bash
+GROQ_API_KEY=your_key_here
+# optional, defaults to llama-3.3-70b-versatile
+GROQ_MODEL=llama-3.3-70b-versatile
+```
+
+## Deploy
+
+The repository is ready for Vercel: import it, keep the detected Next.js settings, and optionally add `GROQ_API_KEY` as an environment variable. `vercel.json` configures the API routes, and `.vercelignore` keeps the Python code out of the deployment.
+
+---
+
+## API
+
+`GET /api/simulate` returns the pathogen and intervention lists.
+
+`POST /api/simulate`
+
+```json
+{
+  "pathogen": "covid19",
+  "N": 7200000,
+  "days": 180,
+  "mode": "manual",
+  "policy": { "mask": true, "isolate": true },
+  "startDay": 0,
+  "icuPerThousand": 1.2
+}
+```
+
+`mode` is `manual`, `ai` (add `lifeValue` in ₹) or `compare`. Pass `custom: { enabled: true, R0, incubation, infectious, cfr, hosp }` to use your own pathogen. The response holds the daily series, summary, economics, forecast, AI decisions, cost of delay and the efficient policy combinations. The older request shape (`virus`, `population`, `interventions`) is still accepted.
+
+`POST /api/chat` with `{ "message": "...", "context": { ... } }` returns `{ reply, source }`, where `source` is `groq` or `offline`.
+
+---
+
+## Project structure
+
+```
+pages/
+  index.js              Landing page
+  lab.js                The Lab
+  spread.js             Outbreak map
+  api/simulate.js       Simulation API
+  api/chat.js           EpiBot API
+components/
+  charts/LabCharts.js   Chart.js charts with a playback cursor
+  lab/                  Lab controls and AI decision panel
+  three/                3D virion hero, ambient background, outbreak map
+  PetriDish.js          Agent-based simulation
+  EpiBot.js             Chat panel
+lib/
+  epi.js                Epidemic engine and AI planner
+  spread.js             Multi-city travel model
+  places.js             Indian cities and populations
+  epibot.js             Offline EpiBot answers
+  three/virion.js       Shaders and render loop
+styles/globals.css      Design system
+services/python-api/    Original Python serverless handlers (reference)
+
+app.py, chatbot.py, rl/, simulation/, symptom_prediction/, visualization/
+                        Streamlit dashboard with the Q-learning and DQN agents
+```
+
+---
+
+## Streamlit dashboard
+
+The original dashboard runs an agent-based SEIR model with a Q-learning agent, mutation tracking and symptom prediction.
+
+```bash
 python -m venv .venv
 .venv\Scripts\activate        # Windows
 # source .venv/bin/activate   # macOS/Linux
@@ -36,138 +144,17 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-Opens at `http://localhost:8501`.
+It imports an `env/` package (SEIR engine, population, policies, mutation, cities) that is not in this repository. An old `.gitignore` rule hid it on Windows; that rule is fixed, so the folder can be committed from the machine that has it.
 
-### Train the RL Agent (Optional)
-
-The AI mode requires a pre-trained Q-table. To train locally:
-
-```bash
-python rl/train.py
-```
-
-Trains for 200 episodes and saves the Q-table to `rl/q_table_covid19.pkl`.
-
----
-
-## Usage
-
-1. **Set parameters** — population size, simulation duration, and city preset (10 Indian metros available)
-2. **Pick a pathogen** — choose from custom virus models or the WHO database
-3. **Enable features** — toggle virus mutations and symptom prediction
-4. **Select control mode:**
-   - **Manual** — you choose which interventions to apply
-   - **AI (Q-Learning)** — the trained agent selects policies each day
-   - **Policy Comparison** — runs all 5 strategies and ranks them
-5. **Run the simulation** and analyze the results
-
----
-
-## Project Structure
-
-```
-epicontrol_ai/
-├── app.py                      # Streamlit dashboard (main entry point)
-├── chatbot.py                  # In-app conversational assistant
-├── translations.py             # Multi-language support (11 languages)
-│
-├── config/
-│   └── base_params.py          # Age-group parameters (immunity, severity, contact rates)
-│
-├── data/
-│   ├── virus_configs.py        # COVID-19, Influenza, SARS-like configs
-│   └── who_params.json         # WHO-sourced disease parameters
-│
-├── env/
-│   ├── seir.py                 # SEIR state transition engine
-│   ├── population.py           # Agent population generator
-│   ├── mutation.py             # Virus mutation system
-│   ├── policies.py             # Intervention policy definitions
-│   └── city.py                 # Indian city presets (Mumbai, Delhi, etc.)
-│
-├── rl/
-│   ├── agent.py                # Q-Learning agent
-│   ├── env.py                  # Gymnasium RL environment
-│   ├── train.py                # Training loop
-│   ├── load_agent.py           # Load pre-trained Q-table
-│   └── utils.py                # State discretization
-│
-├── simulation/
-│   └── metrics.py              # Rt, attack rate, incidence tracking
-│
-├── symptom_prediction/
-│   ├── predictor.py            # Similarity-based symptom prediction
-│   └── historical_data.py      # 6 historical pandemic datasets
-│
-├── visualization/
-│   └── plotly_plots.py         # SEIR curves, heatmaps, scatter, mutation timeline
-│
-├── requirements.txt
-├── Procfile                    # Streamlit Cloud deployment
-├── runtime.txt                 # Python 3.10.12
-└── .streamlit/
-    └── config.toml             # Dark theme config
-```
-
----
-
-## Key Technical Details
-
-### SEIR Model
-
-Each individual in the population is an agent with attributes: age group, immunity, contact rate, spatial coordinates, and disease state. State transitions follow standard SEIR dynamics:
-
-- **S → E** — contact with an infected agent, probability = `beta * contact_rate * (1 - immunity)`
-- **E → I** — after incubation period (pathogen-specific, e.g. 5 days for COVID-19)
-- **I → R** — after infectious period (pathogen-specific, e.g. 7 days for COVID-19)
-
-Contacts per day are calibrated from the WHO POLYMOD study: children average 10.4 contacts, adults 8.0.
-
-### Mutation System
-
-When infection rates cross configurable thresholds, mutations can trigger — modifying R0, transmission rate, and mortality with biologically-constrained changes. A 15-day cooldown prevents unrealistic mutation frequency.
-
-### Reinforcement Learning
-
-The Q-Learning agent operates over a 5-action discrete space (no action, masks, school closure, masks + school closure, vaccination). State is discretized from the observation vector: `[infected_ratio, child_infected, adult_infected, hospital_load, economic_cost]`. The reward balances infection reduction against economic cost.
-
-### Symptom Prediction
-
-Uses weighted Euclidean distance to compare a new virus's epidemiological parameters (R0, CFR, incubation period, etc.) against 6 historical pandemics (COVID-19, SARS, MERS, H1N1, Ebola, Seasonal Flu). Outputs predicted symptom profiles with prevalence estimates and confidence scores.
-
----
-
-## Intervention Policies
-
-| Policy | Effect |
-|---|---|
-| Mask Mandate | 40% reduction in contact rate for all agents |
-| School Closure | Additional 70% contact reduction for children |
-| Vaccination | Immunity boost (50–85% effectiveness, scaled by pathogen severity) |
-
----
-
-## Troubleshooting
-
-**Q-table not found (AI mode):**
-Train locally first with `python rl/train.py`. The dashboard falls back to manual mode if no Q-table exists.
-
-**Mutations not appearing:**
-Enable "Virus Mutations" in the sidebar. Use no intervention to let infection rates climb above the mutation threshold. Run for 60+ days.
-
-**Module import errors:**
-Run from the project root directory where `app.py` is located. Install all dependencies with `pip install -r requirements.txt`.
+To train the Q-learning agent: `python rl/train.py` (saves `rl/q_table_covid19.pkl`).
 
 ---
 
 ## Team
 
-**Team Neural Mavericks** — PRAKALP 2026, Hope Foundation's I²IT, Pune
-
+**Team Neural Mavericks**, PRAKALP 2026, Hope Foundation's I²IT, Pune
 - Team Lead: Parth Bhad (parthbhad2@gmail.com)
-
----
 
 ## License
 
-Educational use — created for PRAKALP 2026 Hackathon.
+Educational use, created for the PRAKALP 2026 hackathon.

@@ -11,7 +11,9 @@ build/
 # Virtual environments (env/ is source code, not a venv)
 .venv/
 venv/
-ENV/
+# Note: git matches ignore rules case-insensitively on Windows, so a rule
+# like "ENV/" also hid the env/ source package. Keep env/ tracked.
+!env/
 
 # Jupyter
 .ipynb_checkpoints/
@@ -40,3 +42,6 @@ Thumbs.db
 # Node.js
 node_modules/
 .next/
+
+# Vercel
+.vercel

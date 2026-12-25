@@ -85,7 +85,7 @@ export default function EpiBot({ context, defaultOpen = false }) {
       )}
       <button className="bot-fab" onClick={() => setOpen(o => !o)} aria-expanded={open} aria-label={open ? 'Close EpiBot' : 'Ask EpiBot'}>
         {open ? <Close /> : <Chat />}
-        {open ? 'Close' : 'Ask EpiBot'}
+        <span className="bot-fab-label">{open ? 'Close' : 'Ask EpiBot'}</span>
       </button>
     </>
   );

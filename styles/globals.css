@@ -674,6 +674,8 @@ input[type="range"].r-i { --track-fill: var(--i); }
   .playback { flex-wrap: wrap; }
   .gantt { grid-template-columns: 88px minmax(0, 1fr); }
   .tool { padding: 24px; }
+  .bot-fab { padding: 0; width: 52px; justify-content: center; }
+  .bot-fab-label { display: none; }
 }
 
 /* ---------- motion ---------- */

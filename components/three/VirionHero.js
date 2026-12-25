@@ -71,8 +71,8 @@ export default function VirionHero({ r0 = 2.5, className }) {
         rig.position.set(viewW * 0.25, viewH * 0.1, 0);
         rig.scale.setScalar(Math.min(1.15, viewH / 7.8));
       } else {
-        rig.position.set(viewW * 0.12, viewH * 0.24, -1);
-        rig.scale.setScalar(Math.min(1, viewW / 6.5));
+        rig.position.set(viewW * 0.14, viewH * 0.31, -1);
+        rig.scale.setScalar(Math.min(0.9, viewW / 7.5));
       }
     };
     const ro = new ResizeObserver(layout);
