@@ -1,7 +1,7 @@
 import Head from 'next/head';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import SiteNav, { REPO_URL } from '../components/SiteNav';
 import MiniCurve from '../components/MiniCurve';
 import PathogenMap from '../components/PathogenMap';
@@ -77,6 +77,7 @@ export default function Home() {
   const [resetKey, setResetKey] = useState(0);
   const [stats, setStats] = useState({ s: 416, e: 0, i: 4, r: 0, v: 0 });
   const [hot, setHot] = useState(null);
+  const stageRef = useRef(null);
 
   const dialRun = useMemo(() => simulate({
     custom: { enabled: true, R0: r0, incubation: 5, infectious: 7, cfr: 0.01, hosp: 0.1 },
@@ -102,7 +103,7 @@ export default function Home() {
       <SiteNav />
 
       <header className="hero">
-        <VirionHero r0={r0} className="hero-canvas" />
+        <VirionHero r0={r0} className="hero-canvas" stageRef={stageRef} />
         <div className="hero-copy">
           <h1 className="display">See the outbreak before it happens</h1>
           <p className="lede">
@@ -115,6 +116,7 @@ export default function Home() {
             <Link href="/spread" className="btn btn-ghost">Watch it spread across India</Link>
           </div>
         </div>
+        <div className="hero-stage" ref={stageRef} aria-hidden="true" />
         <div className="dial">
           <div className="dial-head">
             <label htmlFor="r0-dial">How contagious is it? Drag to change R₀</label>
