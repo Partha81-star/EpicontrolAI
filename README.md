@@ -153,7 +153,7 @@ To train the Q-learning agent: `python rl/train.py` (saves `rl/q_table_covid19.p
 ## Team
 
 **Team Neural Mavericks**, PRAKALP 2026, Hope Foundation's I²IT, Pune
-- Parth Bhad (parthbhad2@gmail.com)
+- Parth Bhad
 - Yugraj Mangate
 - Aaditya Hingmire
 - Manasvi Yeole
