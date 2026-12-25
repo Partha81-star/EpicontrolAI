@@ -1,657 +1,281 @@
 import Head from 'next/head';
-import { useState, useEffect, useRef, useCallback } from 'react';
+import Link from 'next/link';
 import dynamic from 'next/dynamic';
+import { useMemo, useState } from 'react';
+import SiteNav, { REPO_URL } from '../components/SiteNav';
+import MiniCurve from '../components/MiniCurve';
+import PathogenMap from '../components/PathogenMap';
+import { Check } from '../components/Icons';
+import { PATHOGENS, simulate } from '../lib/epi';
+import { fmtCount, fmtPct } from '../lib/format';
 
-// ---- Dynamic imports (no SSR) ----
-const SeirChart    = dynamic(() => import('../components/SeirChart'),    { ssr: false });
-const HospitalChart= dynamic(() => import('../components/HospitalChart'),{ ssr: false });
-const ForecastChart= dynamic(() => import('../components/ForecastChart'),{ ssr: false });
-const CompareChart = dynamic(() => import('../components/CompareChart'), { ssr: false });
+const VirionHero = dynamic(() => import('../components/three/VirionHero'), { ssr: false });
+const PetriDish = dynamic(() => import('../components/PetriDish'), { ssr: false });
 
-// ==================== CONSTANTS ====================
-const VIRUSES = [
-  { name: 'COVID-19',         emoji: '🦠', desc: 'R₀=2.5 | CFR 2.3%' },
-  { name: 'Influenza (H1N1)', emoji: '🤧', desc: 'R₀=1.5 | CFR 0.02%' },
-  { name: 'SARS-like',        emoji: '🫁', desc: 'R₀=3.5 | CFR 9.6%' },
-  { name: 'Monkeypox',        emoji: '🔴', desc: 'R₀=1.8 | CFR 3.5%' },
-  { name: 'MERS',             emoji: '🐪', desc: 'R₀=0.7 | CFR 34%' },
-  { name: 'Ebola',            emoji: '💀', desc: 'R₀=2.0 | CFR 50%' },
-  { name: 'Nipah',            emoji: '🦇', desc: 'R₀=0.5 | CFR 75%' },
-  { name: 'Measles',          emoji: '⚡', desc: 'R₀=15  | CFR 0.2%' },
+const DIAL_POP = 10_000;
+const DIAL_DAYS = 120;
+
+const MEASURES = [
+  { key: 'mask', label: 'Masks' },
+  { key: 'school', label: 'Close schools' },
+  { key: 'isolate', label: 'Isolate cases' },
+  { key: 'vaccine', label: 'Vaccinate' },
 ];
 
-const PRESETS = [
-  { label: '— None —', value: null },
-  { label: '🏙️ Wuhan Outbreak',      value: { virus: 'COVID-19',       pop: 20000, days: 90, masks: false, school: false, vaccine: false } },
-  { label: '🌿 Kerala Containment',   value: { virus: 'COVID-19',       pop: 15000, days: 90, masks: true,  school: true,  vaccine: true  } },
-  { label: '💥 Uncontrolled Measles', value: { virus: 'Measles',        pop: 10000, days: 60, masks: false, school: false, vaccine: false } },
-  { label: '💉 Vaccine Success',      value: { virus: 'COVID-19',       pop: 10000, days: 60, masks: false, school: false, vaccine: true  } },
-  { label: '💀 Ebola Worst Case',     value: { virus: 'Ebola',          pop: 5000,  days: 90, masks: false, school: false, vaccine: false } },
+const STEPS = [
+  { title: 'Pick a pathogen', body: 'Eight viruses with WHO-sourced parameters, or design your own by transmissibility, incubation and fatality.' },
+  { title: 'Set the population', body: 'A town of ten thousand or all of Mumbai, with the number of ICU beds it actually has.' },
+  { title: 'Choose the response', body: 'Switch measures on yourself, or hand control to the AI planner, which re-plans every week.' },
+  { title: 'Read the outcome', body: 'Deaths, ICU overflow, cost and a 14-day forecast, set against what happens if nobody acts.' },
 ];
 
-const ACTION_CLASS = ['act-0','act-1','act-2','act-3','act-4'];
-
-// ==================== HELPERS ====================
-function fmt(n) {
-  if (n == null) return '—';
-  if (n >= 1_000_000) return (n/1_000_000).toFixed(1)+'M';
-  if (n >= 1_000)     return (n/1_000).toFixed(1)+'k';
-  return Math.round(n).toLocaleString();
-}
-function fmtCost(n) {
-  if (n == null) return '—';
-  if (n >= 10_000_000) return '₹' + (n/10_00_000).toFixed(1) + 'Cr';
-  return '₹' + (n/1_00_000).toFixed(1) + 'L';
-}
-function hospitalClass(status) {
-  if (!status) return 'normal';
-  if (status.includes('Collapsed'))   return 'collapsed';
-  if (status.includes('Overwhelmed')) return 'overwhelmed';
-  if (status.includes('Stressed'))    return 'stressed';
-  return 'normal';
-}
-
-
-// ==================== CHATBOT ====================
-function ChatBot({ simContext }) {
-  const [open, setOpen]   = useState(false);
-  const [msgs, setMsgs]   = useState([{ role: 'bot', content: '👋 Hi! I\'m EpiBot. Ask me anything about the simulation, viruses, or epidemic policies.' }]);
-  const [input, setInput] = useState('');
-  const [loading, setLoading] = useState(false);
-  const endRef = useRef(null);
-
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [msgs]);
-
-  async function send() {
-    const msg = input.trim();
-    if (!msg || loading) return;
-    setInput('');
-    setMsgs(m => [...m, { role: 'user', content: msg }]);
-    setLoading(true);
-    try {
-      const res  = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: msg,
-          context: simContext || {},
-          history: msgs.slice(-6).map(m => ({ role: m.role === 'bot' ? 'assistant' : 'user', content: m.content })),
-        }),
-      });
-      const data = await res.json();
-      setMsgs(m => [...m, { role: 'bot', content: data.reply || data.error || 'Sorry, I had a problem.' }]);
-    } catch {
-      setMsgs(m => [...m, { role: 'bot', content: '⚠️ Connection error. Please try again.' }]);
-    } finally { setLoading(false); }
-  }
-
+/** Infections in Pune with no action versus under the AI planner. */
+function CompareSpark({ none, ai }) {
+  const W = 640, H = 190;
+  const a = none.series.I, b = ai.series.I;
+  const max = Math.max(...a);
+  const x = i => (i / (a.length - 1)) * W;
+  const y = v => H - 24 - (v / max) * (H - 40);
+  const line = arr => arr.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
+  const peak = a.indexOf(max);
   return (
-    <div className="chat-wrap">
-      {open && (
-        <div className="chat-panel">
-          <div className="chat-header">🤖 EpiBot <span style={{fontSize:11,opacity:0.6,marginLeft:'auto'}}>Powered by Groq × Llama3</span></div>
-          <div className="chat-messages">
-            {msgs.map((m, i) => (
-              <div key={i} className={`chat-msg ${m.role}`}>
-                <div className="chat-bubble">{m.content}</div>
-              </div>
-            ))}
-            {loading && (
-              <div className="chat-msg bot">
-                <div className="chat-bubble">
-                  <span className="loading-dot">●</span> <span className="loading-dot">●</span> <span className="loading-dot">●</span>
-                </div>
-              </div>
-            )}
-            <div ref={endRef} />
-          </div>
-          <div className="chat-input-row">
-            <input
-              value={input}
-              onChange={e => setInput(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && send()}
-              placeholder="Ask about epidemic control..."
-            />
-            <button className="chat-send" onClick={send} disabled={loading || !input.trim()}>➤</button>
-          </div>
-        </div>
-      )}
-      <button className="chat-toggle" onClick={() => setOpen(o => !o)} title="EpiBot AI Assistant">
-        {open ? '✕' : '🤖'}
-      </button>
-    </div>
+    <svg viewBox={`0 0 ${W} ${H}`} width="100%" height="100%" preserveAspectRatio="none" role="img"
+      aria-label={`Pune, COVID-19: ${fmtCount(none.summary.deaths)} deaths with no action against ${fmtCount(ai.summary.deaths)} under the AI planner`}>
+      <defs>
+        <linearGradient id="cs-a" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0%" stopColor="#FF4F6E" stopOpacity="0.35" />
+          <stop offset="100%" stopColor="#FF4F6E" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <line x1="0" x2={W} y1={H - 24} y2={H - 24} stroke="rgba(148,200,212,0.18)" />
+      <path d={`${line(a)}L${W},${H - 24}L0,${H - 24}Z`} fill="url(#cs-a)" />
+      <path d={line(a)} fill="none" stroke="#FF4F6E" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+      <path d={line(b)} fill="none" stroke="#46D1E0" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
+      <text x={x(peak) + 10} y={y(max) + 14} fill="#FF4F6E" fontSize="13" fontWeight="600">No action: {fmtCount(none.summary.deaths)} deaths</text>
+      <text x={W - 4} y={H - 32} fill="#46D1E0" fontSize="13" fontWeight="600" textAnchor="end">AI planner: {fmtCount(ai.summary.deaths)} deaths</text>
+      <text x="0" y={H - 6} fill="#75929C" fontSize="12">COVID-19 in Pune, 150 days</text>
+    </svg>
   );
 }
 
-
-// ==================== MAIN PAGE ====================
-export default function Home() {
-  // --- Simulation Controls ---
-  const [virus,   setVirus]   = useState('COVID-19');
-  const [pop,     setPop]     = useState(10000);
-  const [days,    setDays]    = useState(60);
-  const [mode,    setMode]    = useState('manual');   // manual | ai | compare
-  const [masks,   setMasks]   = useState(false);
-  const [school,  setSchool]  = useState(false);
-  const [vaccine, setVaccine] = useState(false);
-  const [preset,  setPreset]  = useState('');
-  const [customVirus, setCustomVirus] = useState({ enabled: false, R0: 2.5, incubation: 5, infectious: 7, mortality: 2.0, name: 'Custom-Alpha' });
-  const [useCustom, setUseCustom] = useState(false);
-
-  // --- Results ---
-  const [results,  setResults]  = useState(null);
-  const [loading,  setLoading]  = useState(false);
-  const [error,    setError]    = useState(null);
-
-  // --- Derived context for chatbot ---
-  const simContext = results ? {
-    virus:           results.virus || virus,
-    N:               results.N || pop,
-    days:            results.days || days,
-    R0:              results.R0,
-    peak_infected:   results.seir ? Math.max(...results.seir.I) : null,
-    deaths:          results.seir ? results.seir.deaths.at(-1) : null,
-    hospital_status: results.hospital?.status,
-    forecast_trend:  results.forecast?.trend,
-  } : null;
-
-  // --- Apply preset ---
-  function applyPreset(val) {
-    if (!val) return;
-    const p = PRESETS.find(x => x.label === val)?.value;
-    if (!p) return;
-    setVirus(p.virus); setPop(p.pop); setDays(p.days);
-    setMasks(p.masks); setSchool(p.school); setVaccine(p.vaccine);
-    setUseCustom(false);
+function dialSentence(r0, run) {
+  const s = run.summary;
+  if (r0 < 1) {
+    return <>At R₀ {r0.toFixed(1)}, each generation of cases is smaller than the last. The outbreak fades on its own, infecting <strong>{fmtPct(s.attackRate)}</strong> of people.</>;
   }
-
-  // --- Run simulation ---
-  async function runSimulation() {
-    setLoading(true);
-    setError(null);
-    setResults(null);
-    try {
-      const body = {
-        virus: useCustom ? customVirus.name : virus,
-        population: pop,
-        days,
-        mode,
-        interventions: { mask: masks, school, vaccine },
-        custom_params: useCustom ? {
-          enabled: true,
-          R0:          customVirus.R0,
-          incubation:  customVirus.incubation,
-          infectious:  customVirus.infectious,
-          mortality:   customVirus.mortality / 100,
-        } : {},
-      };
-
-      const res  = await fetch('/api/simulate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || `HTTP ${res.status}`);
-      }
-
-      const data = await res.json();
-      setResults(data);
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  // --- Export CSV ---
-  function exportCSV() {
-    if (!results?.seir) return;
-    const seir = results.seir;
-    const rows = [['Day','S','E','I','R','Rt','Deaths']];
-    for (let i = 0; i < seir.S.length; i++) {
-      rows.push([i, seir.S[i], seir.E[i], seir.I[i], seir.R[i], seir.Rt[i], seir.deaths[i]]);
-    }
-    const csv = rows.map(r => r.join(',')).join('\n');
-    const a = document.createElement('a');
-    a.href = 'data:text/csv,' + encodeURIComponent(csv);
-    a.download = `epicontrol_${virus}_${mode}.csv`;
-    a.click();
-  }
-
-  // ---- SIDEBAR ----
-  const sidebar = (
-    <aside className="sidebar">
-      {/* Logo */}
-      <div className="logo-wrap">
-        <div className="logo-icon">🦠</div>
-        <div>
-          <div className="logo-text">EpiControl AI</div>
-          <div className="logo-sub">EPIDEMIC DECISION PLATFORM</div>
-        </div>
-      </div>
-
-      {/* Preset */}
-      <div>
-        <div className="section-label">⚡ Quick Presets</div>
-        <div className="control-group">
-          <select value={preset} onChange={e => { setPreset(e.target.value); applyPreset(e.target.value); }}>
-            {PRESETS.map(p => <option key={p.label}>{p.label}</option>)}
-          </select>
-        </div>
-      </div>
-
-      {/* Pathogen */}
-      <div>
-        <div className="section-label">🦠 Pathogen</div>
-        <div className="control-group">
-          <label>
-            <input type="checkbox" checked={useCustom} onChange={e => setUseCustom(e.target.checked)} />
-            {' '}🔬 Use Custom Virus Designer
-          </label>
-        </div>
-
-        {!useCustom ? (
-          <div className="control-group" style={{marginTop:8}}>
-            <select value={virus} onChange={e => setVirus(e.target.value)}>
-              {VIRUSES.map(v => <option key={v.name} value={v.name}>{v.emoji} {v.name} — {v.desc}</option>)}
-            </select>
-          </div>
-        ) : (
-          <div style={{marginTop:10, display:'flex', flexDirection:'column', gap:10}}>
-            <div className="control-group">
-              <label>Virus Name</label>
-              <input type="text" value={customVirus.name} onChange={e => setCustomVirus(v => ({...v, name: e.target.value}))} placeholder="Custom-Alpha" />
-            </div>
-            <div className="control-group">
-              <label>R₀ (Infectivity): <span style={{color:'var(--violet-light)',fontWeight:700}}>{customVirus.R0}</span></label>
-              <div className="range-row">
-                <input type="range" min={0.3} max={18} step={0.1} value={customVirus.R0} onChange={e => setCustomVirus(v => ({...v, R0: parseFloat(e.target.value)}))} />
-                <span className="range-val">{customVirus.R0}</span>
-              </div>
-            </div>
-            <div className="control-group">
-              <label>CFR % (Mortality): <span style={{color:'var(--rose)',fontWeight:700}}>{customVirus.mortality}%</span></label>
-              <div className="range-row">
-                <input type="range" min={0.01} max={80} step={0.1} value={customVirus.mortality} onChange={e => setCustomVirus(v => ({...v, mortality: parseFloat(e.target.value)}))} />
-                <span className="range-val">{customVirus.mortality}%</span>
-              </div>
-            </div>
-            <div className="control-group">
-              <label>Incubation (days)</label>
-              <div className="range-row">
-                <input type="range" min={1} max={21} step={1} value={customVirus.incubation} onChange={e => setCustomVirus(v => ({...v, incubation: parseInt(e.target.value)}))} />
-                <span className="range-val">{customVirus.incubation}d</span>
-              </div>
-            </div>
-            <div className="control-group">
-              <label>Infectious Period (days)</label>
-              <div className="range-row">
-                <input type="range" min={2} max={21} step={1} value={customVirus.infectious} onChange={e => setCustomVirus(v => ({...v, infectious: parseInt(e.target.value)}))} />
-                <span className="range-val">{customVirus.infectious}d</span>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Population */}
-      <div>
-        <div className="section-label">👥 Simulation Parameters</div>
-        <div className="control-group">
-          <label>Population: <strong style={{color:'var(--violet-light)'}}>{pop.toLocaleString()}</strong></label>
-          <div className="range-row">
-            <input type="range" min={1000} max={100000} step={1000} value={pop} onChange={e => setPop(parseInt(e.target.value))} />
-            <span className="range-val">{(pop/1000).toFixed(0)}k</span>
-          </div>
-        </div>
-        <div className="control-group" style={{marginTop:10}}>
-          <label>Simulation Days: <strong style={{color:'var(--violet-light)'}}>{days}</strong></label>
-          <div className="range-row">
-            <input type="range" min={14} max={365} step={7} value={days} onChange={e => setDays(parseInt(e.target.value))} />
-            <span className="range-val">{days}d</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Mode */}
-      <div>
-        <div className="section-label">🎯 Control Mode</div>
-        <div className="mode-tabs">
-          {['manual','ai','compare'].map(m => (
-            <button key={m} className={`mode-tab ${mode===m?'active':''}`} onClick={() => setMode(m)}>
-              {m === 'manual' ? '🖐 Manual' : m === 'ai' ? '🤖 AI' : '📊 Compare'}
-            </button>
-          ))}
-        </div>
-        {mode === 'ai'      && <p className="tip" style={{marginTop:6}}>AI rule-based agent decides policy each day based on outbreak severity.</p>}
-        {mode === 'compare' && <p className="tip" style={{marginTop:6}}>Runs 5 policy strategies simultaneously for side-by-side analysis.</p>}
-      </div>
-
-      {/* Interventions */}
-      {mode !== 'ai' && mode !== 'compare' && (
-        <div>
-          <div className="section-label">🛡 Interventions</div>
-          <div style={{display:'flex',flexDirection:'column',gap:6}}>
-            {[
-              { key: 'masks', val: masks, set: setMasks, label: 'Mask Mandate', badge: '−40% β', emoji: '😷' },
-              { key: 'school', val: school, set: setSchool, label: 'School Closure', badge: '−28% β', emoji: '🏫' },
-              { key: 'vaccine', val: vaccine, set: setVaccine, label: 'Vaccination Drive', badge: '1.2%/day', emoji: '💉' },
-            ].map(({ key, val, set, label, badge, emoji }) => (
-              <label key={key} className={`check-row ${val?'active':''}`} onClick={() => set(v => !v)}>
-                <div className="check-box">{val ? '✓' : ''}</div>
-                <span className="check-label">{emoji} {label}</span>
-                <span className="check-badge">{badge}</span>
-              </label>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Run */}
-      <button className={`run-btn ${loading?'loading':''}`} onClick={runSimulation} disabled={loading}>
-        {loading ? '⏳ Simulating...' : '▶  Run Simulation'}
-      </button>
-
-      {error && <div style={{background:'rgba(239,68,68,0.1)',border:'1px solid rgba(239,68,68,0.3)',borderRadius:8,padding:'10px 12px',fontSize:12,color:'#fca5a5'}}>
-        ⚠️ {error}
-      </div>}
-    </aside>
+  return (
+    <>
+      At R₀ {r0.toFixed(1)}, <strong>{fmtPct(s.attackRate, 0)}</strong> of a town of 10,000 is infected within {DIAL_DAYS} days if nobody acts.
+      {' '}Cases peak on <strong>day {s.peakDay}</strong> and <strong>{fmtCount(s.deaths)}</strong> people die.
+    </>
   );
+}
 
-  // ---- RESULTS ----
-  let body;
+export default function Home() {
+  const [r0, setR0] = useState(2.5);
+  const [measures, setMeasures] = useState({});
+  const [resetKey, setResetKey] = useState(0);
+  const [stats, setStats] = useState({ s: 416, e: 0, i: 4, r: 0, v: 0 });
+  const [hot, setHot] = useState(null);
 
-  if (loading) {
-    body = (
-      <div className="empty-state">
-        <div style={{fontSize:48}}>⚙️</div>
-        <h2 style={{fontSize:20}}>Running Simulation</h2>
-        <p>SEIR model is processing {pop.toLocaleString()} agents × {days} days…</p>
-        <div className="progress-wrap" style={{width:340}}>
-          <div className="progress-bar"><div className="progress-fill" /></div>
-        </div>
-      </div>
-    );
+  const dialRun = useMemo(() => simulate({
+    custom: { enabled: true, R0: r0, incubation: 5, infectious: 7, cfr: 0.01, hosp: 0.1 },
+    N: DIAL_POP, days: DIAL_DAYS, mode: 'manual', policy: {}, withForecast: false,
+  }), [r0]);
 
-  } else if (!results) {
-    body = (
-      <div className="empty-state">
-        <div className="empty-icon">🔬</div>
-        <h2>EpiControl AI</h2>
-        <p>Configure your epidemic parameters in the sidebar and click <strong>Run Simulation</strong> to generate a full analysis — SEIR dynamics, hospital capacity, AI decisions, economic impact, and 14-day forecast.</p>
-        <div style={{display:'flex',gap:10,flexWrap:'wrap',justifyContent:'center',marginTop:8}}>
-          {['🦠 8 Pathogens','🤖 AI Policy Agent','🏥 Hospital Model','💰 Economic Impact','📈 14-Day Forecast','📄 PDF Export'].map(f => (
-            <span key={f} style={{background:'rgba(124,58,237,0.12)',border:'1px solid rgba(124,58,237,0.25)',borderRadius:20,padding:'4px 14px',fontSize:12,color:'var(--violet-light)'}}>{f}</span>
-          ))}
-        </div>
-      </div>
-    );
+  const labPreview = useMemo(() => {
+    const o = { pathogen: 'covid19', N: 7_200_000, days: 150, withForecast: false };
+    return { none: simulate({ ...o, mode: 'manual', policy: {} }), ai: simulate({ ...o, mode: 'ai' }) };
+  }, []);
 
-  } else if (results.mode === 'compare') {
-    // ---- COMPARE RESULTS ----
-    const comp   = results.comparison;
-    const names  = Object.keys(comp);
-    const bestDead = Math.min(...names.map(n => comp[n].economic.deaths));
-    const worstDead= Math.max(...names.map(n => comp[n].economic.deaths));
-
-    body = (
-      <>
-        <div className="page-header">
-          <h1>📊 Policy Comparison Analysis</h1>
-          <p>{results.virus} · {results.N?.toLocaleString()} population · {results.days} days</p>
-        </div>
-
-        {/* Summary Table */}
-        <div className="section-card">
-          <h2>🏆 All Policies vs Outcomes</h2>
-          <table className="econ-table">
-            <thead>
-              <tr><th>Policy</th><th>Peak Infected</th><th>Deaths</th><th>ICU Status</th><th>Economic Cost</th><th>Deaths Averted</th></tr>
-            </thead>
-            <tbody>
-              {names.map(name => {
-                const d = comp[name];
-                const peak = Math.max(...d.seir.I);
-                const deaths = d.economic.deaths;
-                const isBest  = deaths === bestDead;
-                const isWorst = deaths === worstDead;
-                return (
-                  <tr key={name}>
-                    <td>
-                      <span className={`policy-badge ${isBest?'badge-best':isWorst?'badge-worst':'badge-default'}`}>
-                        {isBest ? '✅ ' : isWorst ? '❌ ' : ''}{name}
-                      </span>
-                    </td>
-                    <td style={{fontFamily:'monospace'}}>{fmt(peak)}</td>
-                    <td style={{color: deaths === worstDead ? 'var(--rose)' : deaths === bestDead ? 'var(--emerald)' : 'inherit', fontWeight: 700}}>
-                      {deaths.toLocaleString()}
-                    </td>
-                    <td>{d.hospital.status}</td>
-                    <td style={{fontFamily:'monospace'}}>{fmtCost(d.economic.total_cost)}</td>
-                    <td style={{color:'var(--emerald)', fontWeight:700}}>{(d.economic.deaths_averted || 0).toLocaleString()}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Comparison Chart */}
-        <div className="section-card">
-          <h2>📈 Infection Curves — All Strategies</h2>
-          <div className="chart-wrap">
-            <CompareChart comparison={comp} />
-          </div>
-        </div>
-      </>
-    );
-
-  } else {
-    // ---- SINGLE MODE RESULTS ----
-    const seir   = results.seir;
-    const hosp   = results.hospital;
-    const fore   = results.forecast;
-    const econ   = results.economic;
-    const acts   = results.action_history;
-    const peakI  = seir ? Math.max(...seir.I) : 0;
-    const finalD = seir ? seir.deaths.at(-1) : 0;
-    const finalR = seir ? seir.R.at(-1) : 0;
-    const atRate = seir ? ((peakI + finalR) / (results.N || pop) * 100).toFixed(1) : 0;
-    const lastRt = seir ? seir.Rt.at(-1) : 0;
-
-    body = (
-      <>
-        {/* Page Header */}
-        <div className="page-header">
-          <h1>
-            {results.mode === 'ai' ? '🤖 AI Policy Results' : '📊 Simulation Results'}
-          </h1>
-          <p>{results.virus} · {(results.N||pop).toLocaleString()} population · {results.days} days · R₀ = {results.R0?.toFixed(2)} · CFR = {((results.mortality||0.02)*100).toFixed(2)}%</p>
-        </div>
-
-        {/* Hospital Alert Banner */}
-        {hosp && (
-          <div className={`alert-banner ${hospitalClass(hosp.status)}`}>
-            <div className="alert-status">{hosp.status?.split(' ')[0]}</div>
-            <div className="alert-text">
-              <h4>Healthcare System: {hosp.status?.replace(/^[^\s]+\s/, '')}</h4>
-              <p>Peak ICU load: {hosp.peak_icu_pct}% of {hosp.icu_capacity} beds · {hosp.overflow_days} overflow days · {hosp.collapse_days} collapse days</p>
-            </div>
-          </div>
-        )}
-
-        {/* Key Metrics */}
-        <div className="metrics-grid">
-          <div className="metric-card">
-            <div className="metric-label">Peak Infected</div>
-            <div className="metric-value violet">{fmt(peakI)}</div>
-            <div className="metric-sub">{((peakI/(results.N||pop))*100).toFixed(1)}% of population</div>
-          </div>
-          <div className="metric-card">
-            <div className="metric-label">Est. Deaths</div>
-            <div className="metric-value rose">{fmt(finalD)}</div>
-            <div className="metric-sub">{((finalD/(results.N||pop))*100).toFixed(2)}% mortality</div>
-          </div>
-          <div className="metric-card">
-            <div className="metric-label">Attack Rate</div>
-            <div className="metric-value amber">{atRate}%</div>
-            <div className="metric-sub">Population affected</div>
-          </div>
-          <div className="metric-card">
-            <div className="metric-label">Final Rt</div>
-            <div className={`metric-value ${lastRt >= 1 ? 'rose' : 'emerald'}`}>{lastRt?.toFixed(2)}</div>
-            <div className="metric-sub">{lastRt >= 1 ? 'Still spreading' : 'Epidemic controlled'}</div>
-          </div>
-          {hosp && <div className="metric-card">
-            <div className="metric-label">Peak ICU Load</div>
-            <div className={`metric-value ${hosp.peak_icu_pct > 100 ? 'rose' : hosp.peak_icu_pct > 70 ? 'amber' : 'emerald'}`}>{hosp.peak_icu_pct}%</div>
-            <div className="metric-sub">of {hosp.icu_capacity} ICU beds</div>
-          </div>}
-          {econ && <div className="metric-card">
-            <div className="metric-label">Economic Cost</div>
-            <div className="metric-value blue">{fmtCost(econ.total_cost)}</div>
-            <div className="metric-sub">Healthcare + Productivity</div>
-          </div>}
-        </div>
-
-        {/* SEIR Chart */}
-        <div className="section-card">
-          <h2>📈 SEIR Epidemic Dynamics</h2>
-          <div className="chart-wrap">
-            <SeirChart seir={seir} days={results.days} />
-          </div>
-        </div>
-
-        {/* Two Column: Hospital + Rt */}
-        <div className="two-col">
-          {hosp && (
-            <div className="section-card">
-              <h2>🏥 ICU Occupancy Timeline</h2>
-              <div className="chart-wrap-sm">
-                <HospitalChart daily={hosp.daily_icu_pct} />
-              </div>
-            </div>
-          )}
-          {seir && (
-            <div className="section-card">
-              <h2>🔢 Effective Rt (Reproduction Number)</h2>
-              <div className="chart-wrap-sm">
-                <SeirChart seir={seir} days={results.days} rtOnly={true} />
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* 14-Day Forecast */}
-        {fore && (
-          <div className="section-card">
-            <h2>🔮 14-Day Epidemic Forecast</h2>
-            <div className="three-col" style={{marginBottom:16}}>
-              <div><div className="metric-label">Trend</div><div style={{fontSize:18,fontWeight:700,marginTop:4,color:fore.trend==='declining'?'var(--emerald)':'var(--rose)'}}>{fore.trend === 'declining' ? '📉 Declining' : '📈 Rising'}</div></div>
-              <div><div className="metric-label">Peak Forecast</div><div style={{fontSize:18,fontWeight:700,marginTop:4,color:'var(--violet-light)'}}>{fmt(fore.peak_forecast)}</div></div>
-              <div><div className="metric-label">Days Ahead</div><div style={{fontSize:18,fontWeight:700,marginTop:4}}>{fore.days_ahead}</div></div>
-            </div>
-            <div className="chart-wrap">
-              <ForecastChart seir={seir} forecast={fore} />
-            </div>
-            <p className="tip" style={{marginTop:8}}>📌 Dotted = forecast · Shaded = 90% confidence interval · Based on recent trend extrapolation</p>
-          </div>
-        )}
-
-        {/* AI Decision Section */}
-        {results.mode === 'ai' && acts && (
-          <div className="section-card">
-            <h2>🤖 AI Policy Decisions</h2>
-            <div className="three-col" style={{marginBottom:16}}>
-              <div>
-                <div className="metric-label">Most Used Policy</div>
-                <div style={{fontWeight:700,marginTop:6,fontSize:15}}>{acts.reduce((a,b,_,arr) => arr.filter(x=>x===a).length>=arr.filter(x=>x===b).length?a:b, acts[0])}</div>
-              </div>
-              <div>
-                <div className="metric-label">Strategy Diversity</div>
-                <div style={{fontWeight:700,marginTop:6,fontSize:15}}>{new Set(acts).size} / 5 actions</div>
-              </div>
-              <div>
-                <div className="metric-label">Total Decisions</div>
-                <div style={{fontWeight:700,marginTop:6,fontSize:15}}>{acts.length}</div>
-              </div>
-            </div>
-            <div className="metric-label" style={{marginBottom:8}}>Day-by-day policy timeline</div>
-            <div className="action-strip">
-              {acts.map((a, i) => {
-                const idx = ['No Action','Mask Mandate','School Closure','Mask + School','Vaccination Drive'].indexOf(a);
-                return <span key={i} className={`action-pill ${ACTION_CLASS[idx] || 'act-0'}`} title={`Day ${i}: ${a}`}>{i+1}</span>;
-              })}
-            </div>
-            <div style={{display:'flex',gap:12,flexWrap:'wrap',marginTop:12}}>
-              {[['act-0','No Action'],['act-1','Masks'],['act-2','School'],['act-3','Mask+School'],['act-4','Vaccination']].map(([cls,lbl]) => (
-                <span key={cls} className={`action-pill ${cls}`}>{lbl}</span>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Economic Impact */}
-        {econ && (
-          <div className="section-card">
-            <h2>💰 Economic Impact Analysis</h2>
-            <div className="three-col">
-              <div className="metric-card" style={{background:'rgba(239,68,68,0.06)',borderColor:'rgba(239,68,68,0.2)'}}>
-                <div className="metric-label">Healthcare Cost</div>
-                <div className="metric-value rose" style={{fontSize:22}}>{fmtCost(econ.healthcare_cost)}</div>
-                <div className="metric-sub">ICU + Ward beds</div>
-              </div>
-              <div className="metric-card" style={{background:'rgba(245,158,11,0.06)',borderColor:'rgba(245,158,11,0.2)'}}>
-                <div className="metric-label">Productivity Loss</div>
-                <div className="metric-value amber" style={{fontSize:22}}>{fmtCost(econ.productivity_loss)}</div>
-                <div className="metric-sub">Lost working days</div>
-              </div>
-              <div className="metric-card" style={{background:'rgba(59,130,246,0.06)',borderColor:'rgba(59,130,246,0.2)'}}>
-                <div className="metric-label">Policy Overhead</div>
-                <div className="metric-value blue" style={{fontSize:22}}>{fmtCost(econ.policy_cost)}</div>
-                <div className="metric-sub">Intervention costs</div>
-              </div>
-            </div>
-            <div style={{marginTop:16, padding:'14px 18px', background:'rgba(124,58,237,0.08)', border:'1px solid rgba(124,58,237,0.2)', borderRadius:10}}>
-              <span style={{color:'var(--text-muted)',fontSize:12}}>TOTAL ECONOMIC BURDEN</span>
-              <div style={{fontSize:26,fontWeight:800,color:'var(--violet-light)',marginTop:4}}>{fmtCost(econ.total_cost)}</div>
-            </div>
-          </div>
-        )}
-
-        {/* Export */}
-        <div className="section-card">
-          <h2>📤 Export Results</h2>
-          <div className="export-row">
-            <button className="export-btn" onClick={exportCSV}>📊 Download CSV</button>
-            <button className="export-btn" onClick={() => alert('For PDF reports, use the Streamlit version at apicontrolai.streamlit.app')}>📄 PDF Report</button>
-          </div>
-          <p className="tip" style={{marginTop:10}}>CSV contains day-by-day SEIR data: Susceptible, Exposed, Infected, Recovered, Rt, Deaths</p>
-        </div>
-      </>
-    );
-  }
+  const pct = ((r0 - 0.5) / (8 - 0.5)) * 100;
 
   return (
     <>
       <Head>
-        <title>EpiControl AI — Epidemic Simulation Platform</title>
-        <meta name="description" content="Real-time AI-powered epidemic simulation and control decision platform. SEIR modeling, hospital capacity, economic impact, and AI policy optimization." />
+        <title>EpiControl AI: see the outbreak before it happens</title>
+        <meta name="description" content="Simulate how a virus spreads through an Indian city, test masks, school closures, isolation and vaccines, and let an AI planner find the response that saves the most lives for the money." />
         <meta property="og:title" content="EpiControl AI" />
-        <meta property="og:description" content="AI-powered epidemic simulation and control decision platform" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦠</text></svg>" />
+        <meta property="og:description" content="Epidemic simulation and AI policy planning for Indian cities." />
       </Head>
+      <a className="skip-link" href="#main">Skip to content</a>
+      <SiteNav />
 
-      <div className="app-layout">
-        {sidebar}
-        <main className="main-content">{body}</main>
-      </div>
+      <header className="hero">
+        <VirionHero r0={r0} className="hero-canvas" />
+        <div className="hero-copy">
+          <h1 className="display">See the outbreak before it happens</h1>
+          <p className="lede">
+            EpiControl AI simulates how a virus moves through an Indian city, tests masks, school closures,
+            isolation and vaccines against it, and lets an AI planner find the response that saves the most
+            lives for the money.
+          </p>
+          <div className="hero-actions">
+            <Link href="/lab" className="btn btn-primary">Open the Lab</Link>
+            <Link href="/spread" className="btn btn-ghost">Watch it spread across India</Link>
+          </div>
+        </div>
+        <div className="dial">
+          <div className="dial-head">
+            <label htmlFor="r0-dial">How contagious is it? Drag to change R₀</label>
+            <output htmlFor="r0-dial" className="dial-value num">{r0.toFixed(1)}</output>
+          </div>
+          <input
+            id="r0-dial"
+            type="range"
+            className="r-i"
+            min={0.5}
+            max={8}
+            step={0.1}
+            value={r0}
+            style={{ '--pct': `${pct}%` }}
+            onChange={e => setR0(parseFloat(e.target.value))}
+          />
+          <div className="dial-curve">
+            <MiniCurve series={dialRun.series} label={`Epidemic curve at R₀ ${r0.toFixed(1)}`} />
+          </div>
+          <div className="legend" style={{ marginBottom: 8 }}>
+            <span><i className="swatch" style={{ background: 'var(--s)' }} />Susceptible</span>
+            <span><i className="swatch" style={{ background: 'var(--i)' }} />Infected</span>
+            <span><i className="swatch" style={{ background: 'var(--r)' }} />Recovered</span>
+          </div>
+          <p className="dial-read" aria-live="polite">{dialSentence(r0, dialRun)}</p>
+        </div>
+      </header>
 
-      <ChatBot simContext={simContext} />
+      <main id="main">
+        <section className="section" aria-labelledby="petri-title">
+          <div className="section-inner petri">
+            <div className="petri-copy">
+              <h2 id="petri-title">Every dot is a person</h2>
+              <div className="prose">
+                <p>
+                  Four hundred and twenty people wander a dish. Red dots are contagious and infect anyone who
+                  comes close. Switch on a measure and the outbreak changes in front of you.
+                </p>
+              </div>
+              <div className="toggle-grid" role="group" aria-label="Measures">
+                {MEASURES.map(m => (
+                  <button
+                    key={m.key}
+                    className="toggle"
+                    aria-pressed={!!measures[m.key]}
+                    onClick={() => setMeasures(x => ({ ...x, [m.key]: !x[m.key] }))}
+                  >
+                    <span className="toggle-box"><Check /></span>
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+              <div className="legend" style={{ marginBottom: 24 }} aria-live="off">
+                <span><i className="swatch" style={{ background: 'var(--s)' }} />Susceptible <b className="num">{stats.s}</b></span>
+                <span><i className="swatch" style={{ background: 'var(--e)' }} />Exposed <b className="num">{stats.e}</b></span>
+                <span><i className="swatch" style={{ background: 'var(--i)' }} />Infected <b className="num">{stats.i}</b></span>
+                <span><i className="swatch" style={{ background: 'var(--r)' }} />Recovered <b className="num">{stats.r}</b></span>
+                <span><i className="swatch" style={{ background: 'var(--v)' }} />Vaccinated <b className="num">{stats.v}</b></span>
+              </div>
+              <button className="btn btn-ghost" onClick={() => setResetKey(k => k + 1)}>Restart the outbreak</button>
+            </div>
+            <PetriDish measures={measures} resetKey={resetKey} onStats={setStats} />
+          </div>
+        </section>
+
+        <section className="section" id="how" aria-labelledby="how-title">
+          <div className="section-inner">
+            <div className="section-head">
+              <h2 id="how-title">From a pathogen to a policy in four steps</h2>
+            </div>
+            <ol className="steps" style={{ listStyle: 'none' }}>
+              {STEPS.map((s, i) => (
+                <li key={s.title} className="step">
+                  <span className="step-n num" aria-hidden="true">{i + 1}</span>
+                  <h3>{s.title}</h3>
+                  <p>{s.body}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+
+        <section className="section" aria-labelledby="pathogen-title">
+          <div className="section-inner">
+            <div className="section-head">
+              <h2 id="pathogen-title">Where each pathogen sits</h2>
+              <p className="prose">
+                Measles spreads fastest. Nipah kills most of the people it infects but rarely passes between them.
+                The outbreaks that worry planners sit up and to the right. Select a pathogen to simulate it.
+              </p>
+            </div>
+            <div className="pathogen-grid">
+              <PathogenMap hot={hot} onHover={setHot} />
+              <ul className="pathogen-list">
+                {PATHOGENS.map(p => (
+                  <li key={p.id}>
+                    <Link
+                      href={`/lab?pathogen=${p.id}`}
+                      className={hot === p.id ? 'hot' : undefined}
+                      onMouseEnter={() => setHot(p.id)}
+                      onMouseLeave={() => setHot(null)}
+                    >
+                      <span className="pname">{p.name}</span>
+                      <span className="num muted">R₀ {p.R0}</span>
+                      <span className="num dim">{fmtPct(p.cfr, p.cfr < 0.01 ? 2 : 1)} fatal</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <section className="section" aria-labelledby="tools-title">
+          <div className="section-inner">
+            <div className="section-head">
+              <h2 id="tools-title">Three ways in</h2>
+            </div>
+            <div className="tools">
+              <Link href="/lab" className="tool tool-lab">
+                <h3>The Lab</h3>
+                <p>
+                  Run a full outbreak for any population, replay it day by day, and compare every policy by deaths
+                  and cost. Each AI decision comes with the numbers behind it.
+                </p>
+                <ul>
+                  {['Live SEIR model', 'AI planner', 'Cost of delay', 'Policy frontier', '14-day forecast', 'CSV and printable report'].map(t => <li key={t}>{t}</li>)}
+                </ul>
+                <div className="tool-preview">
+                  <CompareSpark none={labPreview.none} ai={labPreview.ai} />
+                </div>
+                <span className="tool-cta">Open the Lab</span>
+              </Link>
+              <Link href="/spread" className="tool">
+                <h3>Outbreak map</h3>
+                <p>
+                  Seed an outbreak in any of 20 Indian cities and watch travel carry it to the rest. See the day it
+                  reaches each city, and how many days a travel restriction buys.
+                </p>
+                <span className="tool-cta">Open the map</span>
+              </Link>
+              <Link href="/lab?bot=1" className="tool">
+                <h3>EpiBot</h3>
+                <p>
+                  Ask why the curve did what it did. EpiBot reads your current simulation and answers in plain
+                  language, with the numbers from your run.
+                </p>
+                <span className="tool-cta">Ask EpiBot in the Lab</span>
+              </Link>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer className="footer">
+        <p>
+          Built by Team Neural Mavericks for PRAKALP 2026, Hope Foundation&rsquo;s I²IT, Pune. The model is for
+          education and planning exercises, not clinical decisions.
+        </p>
+        <a href={REPO_URL} target="_blank" rel="noreferrer">Source code on GitHub</a>
+      </footer>
     </>
   );
 }
