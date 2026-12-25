@@ -72,7 +72,8 @@ export default function Spread() {
     let last = performance.now();
     posRef.current = dayRef.current ?? 0;
     const tick = now => {
-      posRef.current += ((now - last) / 1000) * DAYS_PER_SECOND;
+      // Frame timestamps can precede the loop's start: never go below day 0.
+      posRef.current += (Math.max(0, now - last) / 1000) * DAYS_PER_SECOND;
       last = now;
       if (posRef.current >= run.days) { setDay(null); setPlaying(false); return; }
       setDay(Math.floor(posRef.current));
@@ -82,7 +83,7 @@ export default function Spread() {
     return () => cancelAnimationFrame(raf);
   }, [playing, run.days]);
 
-  const shown = Math.min(day ?? run.days, run.days);
+  const shown = Math.max(0, Math.min(day ?? run.days, run.days));
   const prevalence = useMemo(() => run.cities.map(c => (c.I[shown] >= 1 ? c.I[shown] / c.pop : 0)), [run, shown]);
   const reached = run.cities.filter(c => c.arrival != null && c.arrival <= shown).length;
   const ranked = useMemo(() => [...run.cities].sort((a, b) => (a.arrival ?? 1e9) - (b.arrival ?? 1e9)), [run]);

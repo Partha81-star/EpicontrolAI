@@ -180,7 +180,9 @@ export default function Lab() {
     let last = performance.now();
     posRef.current = dayRef.current ?? 0;
     const tick = now => {
-      posRef.current += ((now - last) / 1000) * DAYS_PER_SECOND * speed;
+      // A frame's timestamp marks when the frame began, which can be a few ms
+      // before this loop started: never let time run backwards past day 0.
+      posRef.current += (Math.max(0, now - last) / 1000) * DAYS_PER_SECOND * speed;
       last = now;
       if (posRef.current >= run.days) { setDay(null); setPlaying(false); return; }
       setDay(Math.floor(posRef.current));
@@ -198,7 +200,7 @@ export default function Lab() {
   const flash = msg => { setToast(msg); setTimeout(() => setToast(null), 2200); };
 
   // The run is deferred, so it can be shorter than the playhead for a render.
-  const cursorDay = day == null ? null : Math.min(day, run.days);
+  const cursorDay = day == null ? null : Math.max(0, Math.min(day, run.days));
   const shownDay = cursorDay ?? run.days;
   const ser = run.series;
   const runN = run.params.N;
