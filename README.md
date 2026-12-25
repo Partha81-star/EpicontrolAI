@@ -4,7 +4,7 @@ Simulate how a virus moves through an Indian city, test masks, school closures, 
 
 Built by Team Neural Mavericks for the PRAKALP 2026 hackathon.
 
-- **Live web app:** _added after deployment_
+- **Live web app:** [epicontrol-ai-fawn.vercel.app](https://epicontrol-ai-fawn.vercel.app)
 - **Streamlit dashboard (original):** [apicontrolai.streamlit.app](https://apicontrolai.streamlit.app/)
 
 ---
