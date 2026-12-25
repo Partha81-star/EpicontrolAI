@@ -24,7 +24,7 @@ const MEASURES = [
 
 const STEPS = [
   { title: 'Pick a pathogen', body: 'Eight viruses with WHO-sourced parameters, or design your own by transmissibility, incubation and fatality.' },
-  { title: 'Set the population', body: 'A town of ten thousand or all of Mumbai, with the number of ICU beds it actually has.' },
+  { title: 'Set the population', body: 'A town of ten thousand or all of Mumbai, and how many ICU beds it has per thousand people.' },
   { title: 'Choose the response', body: 'Switch measures on yourself, or hand control to the AI planner, which re-plans every week.' },
   { title: 'Read the outcome', body: 'Deaths, ICU overflow, cost and a 14-day forecast, set against what happens if nobody acts.' },
 ];
