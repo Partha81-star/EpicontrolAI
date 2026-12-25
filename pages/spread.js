@@ -2,7 +2,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/router';
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import SiteNav from '../components/SiteNav';
 import Range from '../components/Range';
 import { Play, Pause, Replay } from '../components/Icons';
@@ -37,6 +37,10 @@ export default function Spread() {
   const [hydrated, setHydrated] = useState(false);
   const dayRef = useRef(0);
   dayRef.current = day;
+  // Playback position in fractional days; playFrom resets it, which also
+  // restarts a loop that is already running.
+  const posRef = useRef(0);
+  const playFrom = useCallback(d => { posRef.current = d; setDay(d); setPlaying(true); }, []);
 
   useEffect(() => {
     if (!router.isReady || hydrated) return;
@@ -46,9 +50,9 @@ export default function Spread() {
     if (q.cut) setCut(Math.min(0.9, Math.max(0, parseFloat(q.cut) || 0)));
     if (q.days) setDays(Math.min(365, Math.max(90, parseInt(q.days, 10) || 240)));
     setHydrated(true);
-    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) setPlaying(true);
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) playFrom(0);
     else setDay(null);
-  }, [router.isReady, router.query, hydrated]);
+  }, [router.isReady, router.query, hydrated, playFrom]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -66,12 +70,12 @@ export default function Spread() {
     if (!playing) return undefined;
     let raf;
     let last = performance.now();
-    let d = dayRef.current ?? 0;
+    posRef.current = dayRef.current ?? 0;
     const tick = now => {
-      d += ((now - last) / 1000) * DAYS_PER_SECOND;
+      posRef.current += ((now - last) / 1000) * DAYS_PER_SECOND;
       last = now;
-      if (d >= run.days) { setDay(null); setPlaying(false); return; }
-      setDay(Math.floor(d));
+      if (posRef.current >= run.days) { setDay(null); setPlaying(false); return; }
+      setDay(Math.floor(posRef.current));
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -85,17 +89,27 @@ export default function Spread() {
   const seedCity = run.cities.find(c => c.id === run.seed);
   const maxPrev = Math.max(0.0001, ...run.cities.map(c => c.peakI / c.pop));
 
-  const delays = open
-    ? run.cities.filter(c => c.id !== run.seed && c.arrival != null).map(c => c.arrival - (open.cities.find(o => o.id === c.id).arrival ?? c.arrival))
-    : [];
+  // What restricting travel changes, measured against the cities open travel
+  // reaches: some are spared for the whole window, the rest are reached later.
+  const travel = useMemo(() => {
+    if (!open) return null;
+    const reachedOpen = open.cities.filter(c => c.id !== open.seed && c.arrival != null);
+    const delays = [];
+    let spared = 0;
+    reachedOpen.forEach(o => {
+      const r = run.cities.find(c => c.id === o.id);
+      if (r.arrival == null) spared++;
+      else delays.push(r.arrival - o.arrival);
+    });
+    return { total: reachedOpen.length, delays, spared };
+  }, [open, run]);
   const firstOther = ranked.find(c => c.id !== run.seed && c.arrival != null);
 
   const togglePlay = () => {
     if (playing) { setPlaying(false); return; }
-    if (day == null || day >= run.days) setDay(0);
-    setPlaying(true);
+    playFrom(day == null || day >= run.days ? 0 : day);
   };
-  const pickSeed = id => { setSeed(id); setDay(0); setPlaying(true); };
+  const pickSeed = id => { setSeed(id); playFrom(0); };
 
   return (
     <>
@@ -134,7 +148,7 @@ export default function Spread() {
           <div className="ctl-group">
             <div className="ctl-row">
               <label htmlFor="sp-path" className="ctl-row-head">Pathogen</label>
-              <select id="sp-path" className="select" value={pathogen} onChange={e => { setPathogen(e.target.value); setDay(0); setPlaying(true); }}>
+              <select id="sp-path" className="select" value={pathogen} onChange={e => { setPathogen(e.target.value); playFrom(0); }}>
                 {PATHOGENS.map(p => <option key={p.id} value={p.id}>{p.name} (R₀ {p.R0})</option>)}
               </select>
             </div>
@@ -179,11 +193,24 @@ export default function Spread() {
           </div>
 
           <div className="callout" style={{ padding: '14px 16px' }}>
-            {open && delays.length ? (
-              <p>
-                Cutting travel by {Math.round(cut * 100)}% delays the outbreak by a median of
-                {' '}<strong className="c-e">{median(delays)} days</strong> per city. It slows the spread; it does not stop it.
-              </p>
+            {travel && travel.total ? (
+              travel.spared ? (
+                <p>
+                  Cutting travel by {Math.round(cut * 100)}% keeps
+                  {' '}<strong className="c-r">{travel.spared} of the {travel.total} cities</strong> that open travel would reach
+                  {' '}free of the outbreak for all {run.days} days
+                  {travel.delays.length === 1
+                    ? <>, and delays the other one by <strong className="c-e">{travel.delays[0]} days</strong></>
+                    : travel.delays.length > 1
+                      ? <>, and delays the other {travel.delays.length} by a median of <strong className="c-e">{median(travel.delays)} days</strong></>
+                      : null}.
+                </p>
+              ) : (
+                <p>
+                  Cutting travel by {Math.round(cut * 100)}% delays the outbreak by a median of
+                  {' '}<strong className="c-e">{median(travel.delays)} days</strong> per city. It slows the spread; it does not stop it.
+                </p>
+              )
             ) : firstOther ? (
               <p>
                 {getPathogen(pathogen).name} leaves {seedCity.name} and reaches {firstOther.name} on day {firstOther.arrival}.

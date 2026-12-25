@@ -44,6 +44,13 @@ const num = (v, lo, hi, d) => {
 };
 
 function fromQuery(q) {
+  const cfg = parseQuery(q);
+  // Same bound as the "Measures start on" slider: at least five days of measures.
+  cfg.startDay = Math.round(num(q.start, 0, Math.min(90, cfg.days - 5), 0));
+  return cfg;
+}
+
+function parseQuery(q) {
   const policy = {};
   String(q.pol || '').split(',').forEach(k => { if (INTERVENTIONS.some(iv => iv.key === k)) policy[k] = true; });
   const c = DEFAULTS.custom;
@@ -64,8 +71,8 @@ function fromQuery(q) {
     icu: num(q.icu, 0.1, 5, DEFAULTS.icu),
     mode: q.mode === 'ai' ? 'ai' : 'manual',
     policy,
-    startDay: Math.round(num(q.start, 0, 90, 0)),
-    lifeValue: num(q.lv, 1e5, 1e9, DEFAULTS.lifeValue),
+    startDay: 0,
+    lifeValue: num(q.lv, 1e5, 1e8, DEFAULTS.lifeValue),
   };
 }
 
@@ -104,6 +111,11 @@ export default function Lab() {
   const [toast, setToast] = useState(null);
   const dayRef = useRef(null);
   dayRef.current = day;
+  // Playback position in fractional days. The rAF loop advances it; playFrom
+  // resets it, which also restarts a loop that is already running.
+  const posRef = useRef(0);
+  const playFrom = useCallback(d => { posRef.current = d; setDay(d); setPlaying(true); }, []);
+  const [today, setToday] = useState('');
 
   const set = useCallback(patch => setCfg(c => ({ ...c, ...patch })), []);
 
@@ -112,11 +124,9 @@ export default function Lab() {
     if (!router.isReady || hydrated) return;
     setCfg(fromQuery(router.query));
     setHydrated(true);
-    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setDay(0);
-      setPlaying(true);
-    }
-  }, [router.isReady, router.query, hydrated]);
+    setToday(new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }));
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) playFrom(0);
+  }, [router.isReady, router.query, hydrated, playFrom]);
 
   // Keep the URL shareable.
   useEffect(() => {
@@ -168,12 +178,12 @@ export default function Lab() {
     if (!playing) return undefined;
     let raf;
     let last = performance.now();
-    let d = dayRef.current ?? 0;
+    posRef.current = dayRef.current ?? 0;
     const tick = now => {
-      d += ((now - last) / 1000) * DAYS_PER_SECOND * speed;
+      posRef.current += ((now - last) / 1000) * DAYS_PER_SECOND * speed;
       last = now;
-      if (d >= run.days) { setDay(null); setPlaying(false); return; }
-      setDay(Math.floor(d));
+      if (posRef.current >= run.days) { setDay(null); setPlaying(false); return; }
+      setDay(Math.floor(posRef.current));
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -182,21 +192,23 @@ export default function Lab() {
 
   const togglePlay = () => {
     if (playing) { setPlaying(false); return; }
-    if (day == null || day >= run.days) setDay(0);
-    setPlaying(true);
+    playFrom(day == null || day >= run.days ? 0 : day);
   };
 
   const flash = msg => { setToast(msg); setTimeout(() => setToast(null), 2200); };
 
-  const shownDay = day ?? run.days;
+  // The run is deferred, so it can be shorter than the playhead for a render.
+  const cursorDay = day == null ? null : Math.min(day, run.days);
+  const shownDay = cursorDay ?? run.days;
   const ser = run.series;
+  const runN = run.params.N;
   const policyText = cfg.mode === 'ai' ? 'AI planner' : policyLabel(cfg.policy);
   const heat = Math.min(1, Math.max(0, (Math.log(Math.max(0.5, run.params.R0)) - Math.log(0.5)) / (Math.log(8) - Math.log(0.5))));
 
   const botContext = useMemo(() => ({
     pathogen: pathogenName,
     R0: run.params.R0,
-    N,
+    N: runN,
     place: place.id === 'custom' ? 'custom population' : place.name,
     days: run.days,
     mode: cfg.mode === 'ai' ? 'AI planner' : 'manual',
@@ -216,7 +228,7 @@ export default function Lab() {
     totalCost: run.economics.total,
     aiDecisions: run.decisions.map(d => `day ${d.day}: ${d.label}`).join('; ') || undefined,
     best: compare ? { name: compare.best.name, deaths: compare.best.run.summary.deaths, cost: compare.best.run.economics.total } : undefined,
-  }), [pathogenName, run, N, place, cfg.mode, cfg.startDay, policyText, s, compare]);
+  }), [pathogenName, run, runN, place, cfg.mode, cfg.startDay, policyText, s, compare]);
 
   function exportCSV() {
     const head = ['day', 'susceptible', 'exposed', 'infected', 'recovered', 'vaccinated', 'deaths', 'cumulative_infections', 'rt', 'icu_demand_pct'];
@@ -260,7 +272,7 @@ export default function Lab() {
   }[status.key];
 
   const noPolicy = cfg.mode === 'manual' && !INTERVENTIONS.some(iv => cfg.policy[iv.key]);
-  const hideS = Math.min(...ser.S) / N > 0.7;
+  const hideS = Math.min(...ser.S) / runN > 0.7;
   const econ = run.economics;
 
   return (
@@ -278,13 +290,12 @@ export default function Lab() {
           setCfg(c => ({ ...c, ...scn.cfg, custom: { ...c.custom, enabled: false } }));
           setControlsOpen(false);
           setTab('outbreak');
-          setDay(0);
-          setPlaying(true);
+          playFrom(0);
         }} />
 
         <main id="lab-main" className="lab-main">
           <div className="print-only">
-            <p className="small">EpiControl AI scenario report, {new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+            <p className="small">EpiControl AI scenario report{today && `, ${today}`}</p>
           </div>
 
           <div className="lab-head">
@@ -337,7 +348,7 @@ export default function Lab() {
                 </div>
                 <div className="kpi">
                   <div className="kpi-label">Ever infected</div>
-                  <div className="kpi-value num">{fmtShare(ser.cumInf[shownDay] / N)}</div>
+                  <div className="kpi-value num">{fmtShare(ser.cumInf[shownDay] / runN)}</div>
                   <div className="kpi-sub">{fmtCount(ser.cumInf[shownDay])} people</div>
                 </div>
                 <div className="kpi">
@@ -369,10 +380,10 @@ export default function Lab() {
                   <h2 id="where-title">Where everyone is</h2>
                   <p>{hideS ? 'Zoomed in: susceptible people, over 70% throughout, are hidden' : 'Share of the population in each state'}</p>
                 </div>
-                <div className="chart-lg"><CompartmentChart series={ser} N={N} day={day} hideSusceptible={hideS} /></div>
+                <div className="chart-lg"><CompartmentChart series={ser} N={runN} day={cursorDay} hideSusceptible={hideS} /></div>
               </section>
 
-              {cfg.mode === 'ai' && <AiPanel run={run} day={day} />}
+              {cfg.mode === 'ai' && <AiPanel run={run} day={cursorDay} />}
 
               <section className="panel" aria-labelledby="inf-title">
                 <div className="panel-head">
@@ -384,7 +395,7 @@ export default function Lab() {
                     </p>
                   )}
                 </div>
-                <div className="chart-md"><InfectionChart series={ser} forecast={run.forecast} day={day} /></div>
+                <div className="chart-md"><InfectionChart series={ser} forecast={run.forecast} day={cursorDay} /></div>
                 <p className="panel-note">The forecast continues the current policy for 14 days past the last simulated day. The band shows the range if transmission is 15% lower or higher than assumed.</p>
               </section>
 
@@ -394,14 +405,14 @@ export default function Lab() {
                     <h2 id="icu-title">ICU beds needed</h2>
                     <p>{s.overflowDays ? `${s.overflowDays} days over capacity` : 'Never over capacity'}</p>
                   </div>
-                  <div className="chart-sm"><IcuChart icuPct={ser.icuPct} day={day} /></div>
+                  <div className="chart-sm"><IcuChart icuPct={ser.icuPct} day={cursorDay} /></div>
                 </section>
                 <section className="panel" aria-labelledby="rt-title">
                   <div className="panel-head">
                     <h2 id="rt-title">Is it still spreading?</h2>
                     <p>Rt on day {shownDay}: {ser.Rt[shownDay].toFixed(2)}</p>
                   </div>
-                  <div className="chart-sm"><RtChart Rt={ser.Rt} day={day} /></div>
+                  <div className="chart-sm"><RtChart Rt={ser.Rt} day={cursorDay} /></div>
                 </section>
               </div>
 
