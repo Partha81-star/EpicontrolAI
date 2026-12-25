@@ -39,7 +39,7 @@
   --fs-lg: 1.5rem;
   --fs-xl: 1.95rem;
   --fs-h2: clamp(2rem, 3.6vw, 3.2rem);
-  --fs-hero: clamp(2.9rem, 6.6vw, 6.4rem);
+  --fs-hero: clamp(2.5rem, 4.6vw, 4.5rem);
 
   /* radius: larger for bigger containers */
   --r-sm: 6px;
@@ -214,22 +214,22 @@ h3, .h3 {
   width: 100%; height: 100%;
 }
 .hero-copy { max-width: 660px; position: relative; grid-column: 1; grid-row: 1 / span 2; }
-.hero-copy .display { margin-bottom: 28px; }
+.hero-copy .display { margin-bottom: 24px; }
 .hero-copy .lede { margin-bottom: 32px; }
 .hero-actions { display: flex; gap: 12px; flex-wrap: wrap; }
 
 .dial {
   grid-column: 2; grid-row: 2; justify-self: end; align-self: end;
   width: 100%; max-width: 440px; position: relative;
-  padding: 18px 20px 16px; border-radius: var(--r-lg);
+  padding: 16px 18px 14px; border-radius: var(--r-lg);
   background: rgba(8, 22, 30, 0.62);
   border: 1px solid var(--line);
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
 }
 .dial-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .dial-head label { font-weight: 600; font-size: var(--fs-sm); }
-.dial-value { font-size: 2rem; font-weight: 700; line-height: 1; color: var(--i); }
-.dial-curve { margin: 10px 0 8px; height: 92px; }
+.dial-value { font-size: 1.7rem; font-weight: 700; line-height: 1; color: var(--i); }
+.dial-curve { margin: 8px 0 6px; height: 80px; }
 .dial-read { font-size: var(--fs-sm); color: var(--ink-2); line-height: 1.5; min-height: 3em; }
 .dial-read strong { color: var(--ink); font-weight: 600; }
 

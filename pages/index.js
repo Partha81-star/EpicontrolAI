@@ -132,7 +132,7 @@ export default function Home() {
             onChange={e => setR0(parseFloat(e.target.value))}
           />
           <div className="dial-curve">
-            <MiniCurve series={dialRun.series} label={`Epidemic curve at R₀ ${r0.toFixed(1)}`} />
+            <MiniCurve series={dialRun.series} height={80} label={`Epidemic curve at R₀ ${r0.toFixed(1)}`} />
           </div>
           <div className="legend" style={{ marginBottom: 8 }}>
             <span><i className="swatch" style={{ background: 'var(--s)' }} />Susceptible</span>
