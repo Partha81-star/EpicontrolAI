@@ -12,6 +12,11 @@ export function heatFromR0(r0) {
 const VIRION_EXTENT = 2.25;
 // Share of the stage the virion fills, leaving air around the spikes.
 const STAGE_FILL = 0.86;
+// Background virions as [x, y, z]: x and y are fractions of the half-view at
+// that depth, so they land in the same gaps at every screen size.
+const DRIFT_WIDE = [[0.1, 0.62, -7], [0.12, -0.64, -9], [-0.42, -0.82, -12]];
+// Narrow screens have one free corner above the headline; the rest wait off screen.
+const DRIFT_NARROW = [[-0.68, 0.5, -9], [1.8, 0, -12], [1.8, 0.5, -12]];
 
 /**
  * The hero virion is fitted inside `stageRef`, an empty element the page lays
@@ -48,14 +53,11 @@ export default function VirionHero({ r0 = 2.5, className, stageRef }) {
     const field = createParticleField({ count: 1400, spread: [30, 18, 20], size: 7, pixelRatio: pr });
     scene.add(field.points);
 
-    const drifters = Array.from({ length: 5 }, (_, k) => {
-      // Drifters stay in the right half and far back, clear of the headline.
-      const v = createVirion({ radius: 0.35 + Math.random() * 0.25, detail: 6, maxSpikes: 40, spikes: 32, fade: 0.35 + Math.random() * 0.2, glowTexture: glow });
-      v.setHeat(0.25 + Math.random() * 0.5);
-      const spots = [[2, 4.2], [9, 3.5], [11, -2], [4, -4.6], [13, 5]];
-      v.base = new THREE.Vector3(spots[k][0], spots[k][1], -6 - Math.random() * 7);
+    const drifters = DRIFT_WIDE.map((_, k) => {
+      const v = createVirion({ radius: 0.4 + k * 0.08, detail: 6, maxSpikes: 40, spikes: 32, fade: 0.32 + k * 0.06, glowTexture: glow });
+      v.setHeat(0.3 + k * 0.2);
+      v.base = new THREE.Vector3();
       v.phase = k * 1.7;
-      v.group.position.copy(v.base);
       scene.add(v.group);
       return v;
     });
@@ -91,6 +93,13 @@ export default function VirionHero({ r0 = 2.5, className, stageRef }) {
         rig.scale.setScalar(Math.min(0.9, viewH / 9));
       }
       rig.position.copy(base);
+      const spots = w <= 1080 ? DRIFT_NARROW : DRIFT_WIDE;
+      const tanHalf = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+      drifters.forEach((d, k) => {
+        const [nx, ny, z] = spots[k];
+        const halfH = (camera.position.z - z) * tanHalf;
+        d.base.set(nx * halfH * camera.aspect, ny * halfH, z);
+      });
     };
     const ro = new ResizeObserver(layout);
     ro.observe(canvas);
@@ -110,8 +119,8 @@ export default function VirionHero({ r0 = 2.5, className, stageRef }) {
       for (const d of drifters) {
         d.update(t * 0.8 + d.phase);
         d.group.position.set(
-          d.base.x + Math.sin(t * 0.13 + d.phase) * 1.2,
-          d.base.y + Math.cos(t * 0.11 + d.phase) * 0.8,
+          d.base.x + Math.sin(t * 0.13 + d.phase) * 0.5,
+          d.base.y + Math.cos(t * 0.11 + d.phase) * 0.35,
           d.base.z,
         );
         d.group.rotation.y = t * 0.2 + d.phase;
