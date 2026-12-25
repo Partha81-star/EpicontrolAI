@@ -34,11 +34,12 @@ export default function FieldBackground({ heat = 0.4 }) {
     scene.add(field.points);
 
     const virions = [
-      { pos: [9, 4.5, -8], r: 1.1 },
-      { pos: [-11, -5, -12], r: 1.4 },
-      { pos: [12, -6, -16], r: 0.9 },
+      // Kept to the corners and far back so they never sit behind controls.
+      { pos: [12, -7, -12], r: 1.2 },
+      { pos: [-13, 6, -16], r: 1.4 },
+      { pos: [3, -11, -18], r: 1.0 },
     ].map(({ pos, r }, k) => {
-      const v = createVirion({ radius: r, detail: 10, maxSpikes: 50, spikes: 40, fade: 0.42, glowTexture: glow });
+      const v = createVirion({ radius: r, detail: 10, maxSpikes: 50, spikes: 40, fade: 0.34, glowTexture: glow });
       v.setHeat(heatRef.current);
       v.base = new THREE.Vector3(...pos);
       v.phase = k * 2.1;

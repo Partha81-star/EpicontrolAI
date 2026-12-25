@@ -403,6 +403,9 @@ input[type="range"].r-i { --track-fill: var(--i); }
 }
 .measure:hover { border-color: var(--ink-3); }
 .measure[aria-pressed="true"] { border-color: var(--ink); background: rgba(230, 240, 241, 0.07); }
+.measure .toggle-box svg { opacity: 0; }
+.measure[aria-pressed="true"] .toggle-box { background: var(--ink); border-color: var(--ink); }
+.measure[aria-pressed="true"] .toggle-box svg { opacity: 1; }
 .measure-name { font-weight: 600; font-size: var(--fs-sm); }
 .measure-cost { font-size: var(--fs-xs); color: var(--ink-3); }
 .measure-effect { grid-column: 2 / 4; font-size: var(--fs-xs); color: var(--ink-3); }

@@ -9,7 +9,7 @@ You explain:
 - SEIR simulation results (R₀, Rt, attack rate, peak timing)
 - interventions: mask mandate (−40% transmission, ₹2/person/day), school closure (−28%, ₹45), test and isolate (−30%, ₹12), vaccination drive (1.2% of susceptible people immunised per day, ₹8)
 - ICU capacity: patients without a bed die at twice the normal fatality rate in this model
-- the AI planner, which tests all 16 policy combinations every 7 days, 28 days ahead, and picks the lowest total cost when deaths are weighed at a set value
+- the AI planner, which tests all 16 policy combinations every 7 days, 42 days ahead, and picks the lowest total cost when deaths are weighed at a set value
 - the 14-day forecast and the outbreak map linking 20 Indian cities by travel
 
 Answer in under 120 words, plainly, and cite the user's simulation numbers when they are given. When discussing a policy, mention both the health and the economic trade-off. Use Indian units (lakh, crore, ₹).`;
