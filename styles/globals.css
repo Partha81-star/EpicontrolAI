@@ -38,7 +38,7 @@
   --fs-md: 1.2rem;
   --fs-lg: 1.5rem;
   --fs-xl: 1.95rem;
-  --fs-h2: clamp(2rem, 3.6vw, 3.2rem);
+  --fs-h2: clamp(1.8rem, 3vw, 2.6rem);
   --fs-hero: clamp(2.5rem, 4.6vw, 4.5rem);
 
   /* radius: larger for bigger containers */
@@ -278,11 +278,18 @@ input[type="range"].r-i { --track-fill: var(--i); }
 
 /* ---------- landing sections ---------- */
 .section {
-  padding: clamp(72px, 10vw, 140px) clamp(16px, 4vw, 48px);
+  --section-pad-x: clamp(16px, 4vw, 48px);
+  padding: clamp(40px, 4.5vw, 64px) var(--section-pad-x);
   position: relative;
 }
+/* Hairline between sections, the width of the content. */
+.section::before {
+  content: ''; position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+  width: min(1240px, calc(100% - 2 * var(--section-pad-x))); height: 1px; background: var(--line-2);
+}
+main > .section:first-child::before { display: none; } /* the hero's edge already divides */
 .section-inner { max-width: 1240px; margin: 0 auto; }
-.section-head { max-width: 720px; margin-bottom: clamp(36px, 5vw, 64px); }
+.section-head { max-width: 720px; margin-bottom: clamp(28px, 3.5vw, 44px); }
 .section-head h2 { margin-bottom: 18px; }
 
 /* petri */
